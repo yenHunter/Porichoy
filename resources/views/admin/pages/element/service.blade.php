@@ -5,7 +5,7 @@
 @endsection
 
 @section('content')
-    @include('admin.layouts.partials.page-title', ['subtitle' => 'Module', 'title' => 'Service'])
+    @include('admin.layouts.partials.page-title', ['subtitle' => 'Element', 'title' => 'Service'])
 
     <div class="row">
         <div class="col-12">
@@ -67,7 +67,7 @@
                             @foreach ($service_list as $item)
                                 <tr data-id="{{ $item->id }}">
                                     <td>
-                                        <i class="ti ti-arrows-move fs-42"></i>
+                                        <i class="ti ti-arrows-move fs-lg"></i>
                                     </td>
                                     <td>
                                         <img class="img-thumbnail rounded" width="50px"
@@ -118,7 +118,7 @@
                     </div>
                     <div class="modal-body">
                         <div class="row g-3">
-                            <div class="col-lg-12">
+                            <div class="col-lg-6">
                                 <label class="form-label" for="service_title">Service Title
                                     <span class="badge badge-soft-danger">required</span>
                                 </label>
@@ -131,7 +131,7 @@
                                     @enderror
                                 </div>
                             </div>
-                            <div class="col-lg-12">
+                            <div class="col-lg-6">
                                 <label class="form-label" for="service_subtitle">Service Subtitle</label>
                                 <input class="form-control @error('service_subtitle') is-invalid @enderror"
                                     placeholder="e.g., Professional web solutions, Creative design approach, Fast & scalable apps"
@@ -143,52 +143,112 @@
                                     @enderror
                                 </div>
                             </div>
-                            <div class="col-lg-12">
+                            <div class="col-lg-4">
                                 <label class="form-label" for="service_icon">Service Icon</label>
                                 <div class="filepond-uploader">
-                                    <input class="filepond @error('service_icon') is-invalid @enderror" name="service_icon" type="file" />
+                                    <input accept="image/jpeg,image/png,image/gif,image/webp" class="filepond @error('service_icon') is-invalid @enderror"
+                                        name="service_icon" type="file" />
                                 </div>
+                                <div class="d-flex align-items-center gap-2 mt-2 d-none" id="current_service_icon">
+                                    <img alt="Current service icon" class="img-thumbnail rounded" height="48"
+                                        id="current_service_icon_image" src="" width="48">
+                                    <div class="small text-muted">
+                                        <span class="d-block fw-semibold text-body">Current icon</span>
+                                        Choose a new image to replace it, or remove it.
+                                    </div>
+                                    <button class="btn btn-sm btn-soft-danger ms-auto" id="current_service_icon_remove"
+                                        type="button">
+                                        <i class="ti ti-trash fs-lg"></i> Remove
+                                    </button>
+                                </div>
+                                <div class="small text-danger mt-2 d-none" id="current_service_icon_removed">
+                                    The icon will be removed when you save.
+                                    <button class="btn btn-link btn-sm p-0 align-baseline" id="current_service_icon_undo"
+                                        type="button">Undo</button>
+                                </div>
+                                <input id="remove_service_icon" name="remove_service_icon" type="hidden" value="0">
+                                <div class="form-text">JPEG, PNG, GIF or WebP — up to 10 MB.</div>
                             </div>
-                            <div class="col-lg-12">
+                            <div class="col-lg-4">
                                 <label class="form-label" for="profile_image">Profile Image</label>
                                 <div class="filepond-uploader">
-                                    <input class="filepond @error('profile_image') is-invalid @enderror" name="profile_image" type="file" />
+                                    <input accept="image/jpeg,image/png,image/gif,image/webp" class="filepond @error('profile_image') is-invalid @enderror"
+                                        name="profile_image" type="file" />
                                 </div>
+                                <div class="d-flex align-items-center gap-2 mt-2 d-none" id="current_profile_image">
+                                    <img alt="Current profile image" class="img-thumbnail rounded" height="48"
+                                        id="current_profile_image_image" src="" width="48">
+                                    <div class="small text-muted">
+                                        <span class="d-block fw-semibold text-body">Current profile image</span>
+                                        Choose a new image to replace it, or remove it.
+                                    </div>
+                                    <button class="btn btn-sm btn-soft-danger ms-auto" id="current_profile_image_remove"
+                                        type="button">
+                                        <i class="ti ti-trash fs-lg"></i> Remove
+                                    </button>
+                                </div>
+                                <div class="small text-danger mt-2 d-none" id="current_profile_image_removed">
+                                    The profile image will be removed when you save.
+                                    <button class="btn btn-link btn-sm p-0 align-baseline" id="current_profile_image_undo"
+                                        type="button">Undo</button>
+                                </div>
+                                <input id="remove_profile_image" name="remove_profile_image" type="hidden" value="0">
+                                <div class="form-text">JPEG, PNG, GIF or WebP — up to 10 MB.</div>
                             </div>
-                            <div class="col-lg-12">
+                            <div class="col-lg-4">
                                 <label class="form-label" for="cover_image">Cover Image</label>
                                 <div class="filepond-uploader">
-                                    <input class="filepond @error('cover_image') is-invalid @enderror" name="cover_image" type="file" />
+                                    <input accept="image/jpeg,image/png,image/gif,image/webp" class="filepond @error('cover_image') is-invalid @enderror"
+                                        name="cover_image" type="file" />
                                 </div>
+                                <div class="d-flex align-items-center gap-2 mt-2 d-none" id="current_cover_image">
+                                    <img alt="Current cover image" class="img-thumbnail rounded" height="48"
+                                        id="current_cover_image_image" src="" width="48">
+                                    <div class="small text-muted">
+                                        <span class="d-block fw-semibold text-body">Current cover image</span>
+                                        Choose a new image to replace it, or remove it.
+                                    </div>
+                                    <button class="btn btn-sm btn-soft-danger ms-auto" id="current_cover_image_remove"
+                                        type="button">
+                                        <i class="ti ti-trash fs-lg"></i> Remove
+                                    </button>
+                                </div>
+                                <div class="small text-danger mt-2 d-none" id="current_cover_image_removed">
+                                    The cover image will be removed when you save.
+                                    <button class="btn btn-link btn-sm p-0 align-baseline" id="current_cover_image_undo"
+                                        type="button">Undo</button>
+                                </div>
+                                <input id="remove_cover_image" name="remove_cover_image" type="hidden" value="0">
+                                <div class="form-text">JPEG, PNG, GIF or WebP — up to 10 MB. Without a cover the public page shows the placeholder.</div>
                             </div>
                             <div class="col-lg-12">
-                                <label class="form-label" for="service_details">Details & Description</label>
+                                <label class="form-label" for="service-details-editor">Details & Description</label>
                                 <div id="service-details-editor" style="height: 300px;"></div>
                                 <input type="hidden" name="service_details" id="service_details_hidden">
                             </div>
-                            <div class="col-lg-12">
+                            <div class="col-lg-8">
                                 <label class="form-label" for="service_skills">Skills</label>
                                 <select class="form-select @error('service_skills') is-invalid @enderror" id="service_skills" name="service_skills[]" multiple>
-                                    <option selected="" value="0" disabled>Select skills related to this service</option>
+                                    <option disabled>Select skills related to this service</option>
                                     @forelse ($skill_list as $skill)
                                         <option value="{{ $skill->id }}">{{ $skill->skill_title }}</option>
                                     @empty
                                         <option disabled>No skills available</option>
                                     @endforelse
                                 </select>
+                                <div class="form-text">Hold Ctrl (or Cmd on macOS) to select more than one skill.</div>
                                 <div class="invalid-feedback">
                                     @error('service_skills')
                                         {{ $message }}
                                     @enderror
                                 </div>
                             </div>
-                            <div class="col-lg-12">
+                            <div class="col-lg-4">
                                 <label class="form-label" for="service_status">Status</label>
                                 <select aria-label="Select Status"
                                     class="form-select @error('service_status') is-invalid @enderror" name="service_status"
-                                    id="service_status" required>
-                                    <option selected disabled>Choose a status</option>
-                                    <option value="1">Active</option>
+                                    id="service_status">
+                                    <option selected value="1">Active</option>
                                     <option value="0">Inactive</option>
                                 </select>
                                 <div class="invalid-feedback">

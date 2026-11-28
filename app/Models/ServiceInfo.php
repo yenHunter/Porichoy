@@ -135,7 +135,7 @@ class ServiceInfo extends Model
         return Attribute::make(
             get: fn () => $this->service_icon
                 ? asset('storage/'.$this->service_icon)
-                : asset('static/logo/service.png')
+                : asset('static/module/service.png')
         );
     }
 
@@ -144,16 +144,19 @@ class ServiceInfo extends Model
         return Attribute::make(
             get: fn () => $this->profile_image
                 ? asset('storage/'.$this->profile_image)
-                : asset('static/logo/service.png')
+                : asset('static/module/service.png')
         );
     }
 
     protected function serviceCoverUrl(): Attribute
     {
+        // A cover has an aspect ratio, so it falls back to its own placeholder
+        // instead of the square icon. An empty string here would render as
+        // `src="<base url>"` on the public service-details page.
         return Attribute::make(
             get: fn () => $this->cover_image
                 ? asset('storage/'.$this->cover_image)
-                : ''
+                : asset('static/module/service-cover.png')
         );
     }
 

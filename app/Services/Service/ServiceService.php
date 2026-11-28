@@ -10,6 +10,7 @@ use App\Models\SkillInfo;
 use App\Traits\UserLogTrait;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Intervention\Image\Laravel\Facades\Image;
@@ -67,22 +68,33 @@ class ServiceService
     }
 
     /**
-     * Find a single service record by id (service_skills returned decoded).
+     * Find one record plus the image URLs and skill ids the edit form reads.
+     *
+     * The accessors resolve a stored path to a public URL and fall back to the
+     * placeholders, so the form never has to rebuild a URL itself.
+     *
+     * @return array<string, mixed>|null
      */
-    public function find(string $service_id): ?ServiceInfo
+    public function findForEdit(string $service_id): ?array
     {
         $service = ServiceInfo::where('id', $service_id)->first();
 
-        if ($service) {
-            // The edit form expects the related skill ids.
-            $service->service_skills = $service->skills()->pluck('skill_infos.id')->all();
+        if ($service === null) {
+            return null;
         }
 
-        return $service;
+        return $service->toArray() + [
+            'service_icon_url' => $service->service_icon_url,
+            'profile_image_url' => $service->service_profile_url,
+            'cover_image_url' => $service->service_cover_url,
+            // The edit form expects the related skill ids.
+            'service_skills' => $service->skills()->pluck('skill_infos.id')->all(),
+        ];
     }
 
     /**
-     * Update an existing service record (replacing images when given).
+     * Update an existing service record (replacing or removing images when
+     * asked).
      *
      * @param  UpdateServiceRequest  $request  Validated payload
      * @return ServiceInfo The updated model
@@ -151,28 +163,52 @@ class ServiceService
     */
 
     /**
-     * Handle all three possible service images in one pass (store new,
-     * delete old, and set the model attributes).
+     * Handle all three service images in one pass.
+     *
+     * A picked file replaces the stored image; otherwise a removal request
+     * clears it; otherwise the stored image is kept, so saving an edit without
+     * touching an image cannot wipe it.
      */
     private function storeServiceImages(ServiceInfo $service, StoreServiceRequest|UpdateServiceRequest $request): void
     {
         foreach (self::IMAGE_DIRS as $field => $config) {
-            if (! $request->hasFile($field)) {
+            if ($request->hasFile($field)) {
+                // Convert and store the replacement before dropping the old
+                // file, so a failed conversion cannot leave the record without
+                // an image.
+                $path = $this->storeImage($request->file($field), $config);
+
+                $this->deleteImage($service->{$field});
+
+                $service->{$field} = $path;
+
                 continue;
             }
 
-            $this->deleteImage($service->{$field});
+            if ($request->boolean('remove_'.$field)) {
+                $this->deleteImage($service->{$field});
 
-            $filename = Str::uuid().'.webp';
-            $path = $config['dir'].'/'.$filename;
-
-            $image = Image::read($request->file($field));
-            $image->scale(width: $config['width']);
-
-            Storage::disk('public')->put($path, $image->toWebp(80));
-
-            $service->{$field} = $path;
+                $service->{$field} = null;
+            }
         }
+    }
+
+    /**
+     * Convert one uploaded image to WebP and store it on the public disk.
+     *
+     * @param  UploadedFile  $file
+     * @param  array{dir: string, width: int}  $config
+     */
+    private function storeImage($file, array $config): string
+    {
+        $path = $config['dir'].'/'.Str::uuid().'.webp';
+
+        $image = Image::read($file);
+        $image->scale(width: $config['width']);
+
+        Storage::disk('public')->put($path, $image->toWebp(80));
+
+        return $path;
     }
 
     /**
