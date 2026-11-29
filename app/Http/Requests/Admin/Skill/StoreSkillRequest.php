@@ -24,7 +24,8 @@ class StoreSkillRequest extends FormRequest
         return [
             'skill_title' => ['required', 'string', 'max:255'],
             'skill_logo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:10240'],
-            'skill_score' => ['nullable', 'numeric'],
+            'remove_skill_logo' => ['nullable', 'boolean'],
+            'skill_score' => ['nullable', 'numeric', 'between:0,100'],
             'skill_details' => ['nullable', 'string'],
             'skill_status' => ['nullable', 'boolean'],
         ];
@@ -38,5 +39,27 @@ class StoreSkillRequest extends FormRequest
     public function rules(): array
     {
         return self::sharedRules();
+    }
+
+    /**
+     * Shared human-readable field names for validation errors.
+     *
+     * @return array<string, string>
+     */
+    public static function sharedAttributes(): array
+    {
+        return [
+            'skill_logo' => 'skill logo',
+        ];
+    }
+
+    /**
+     * Field names for validation error display.
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return self::sharedAttributes();
     }
 }

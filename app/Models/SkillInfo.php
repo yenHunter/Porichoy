@@ -14,6 +14,13 @@ class SkillInfo extends Model
 {
     use HasFactory, HasUuids;
 
+    /**
+     * Proficiency a skill starts at. Mirrors the `skill_score` column default
+     * so the form, the service and the database agree; change the column in a
+     * migration if this ever moves.
+     */
+    public const DEFAULT_SCORE = 100;
+
     protected $table = 'skill_infos';
 
     protected $keyType = 'string';

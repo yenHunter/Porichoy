@@ -47,7 +47,9 @@ class SkillService
         $skill = new SkillInfo;
         $skill->skill_title = $request->skill_title;
         $skill->skill_logo = $this->storeLogo($request);
-        $skill->skill_score = $request->skill_score;
+        $skill->skill_score = $request->filled('skill_score')
+            ? $request->skill_score
+            : SkillInfo::DEFAULT_SCORE;
         $skill->skill_details = $request->skill_details;
         $skill->skill_status = $request->skill_status;
         $skill->save();
@@ -58,15 +60,25 @@ class SkillService
     }
 
     /**
-     * Find a single skill record by id.
+     * Find one record plus the logo URL the edit form reads back.
+     *
+     * @return array<string, mixed>|null
      */
-    public function find(string $skill_id): ?SkillInfo
+    public function findForEdit(string $skill_id): ?array
     {
-        return SkillInfo::where('id', $skill_id)->first();
+        $skill = SkillInfo::where('id', $skill_id)->first();
+
+        if ($skill === null) {
+            return null;
+        }
+
+        return $skill->toArray() + [
+            'skill_logo_url' => $skill->skill_logo_url,
+        ];
     }
 
     /**
-     * Update an existing skill record (and replace the logo if given).
+     * Update an existing skill record (and replace or remove the logo).
      *
      * @param  UpdateSkillRequest  $request  Validated payload
      * @return SkillInfo The updated model
@@ -78,16 +90,28 @@ class SkillService
         $skill = SkillInfo::findOrFail($request->skill_id);
 
         if ($request->hasFile('skill_logo')) {
+            // Store the replacement before dropping the old file, so a failed
+            // conversion cannot leave the record without a logo. A picked file
+            // also wins over a removal request.
+            $new_logo = $this->storeLogo($request);
+
             $this->deleteLogo($skill);
 
-            $skill->skill_logo = $this->storeLogo($request);
+            $skill->skill_logo = $new_logo;
+        } elseif ($request->boolean('remove_skill_logo')) {
+            $this->deleteLogo($skill);
+
+            $skill->skill_logo = null;
         }
 
         $skill->fill([
             'skill_title' => $request->skill_title,
-            'skill_score' => $request->skill_score,
+            // Omitted score and status keep the stored values instead of
+            // writing null into a column that cannot hold one.
+            'skill_score' => $request->filled('skill_score')
+                ? $request->skill_score
+                : $skill->skill_score,
             'skill_details' => $request->skill_details,
-            // Omitted status keeps the stored value instead of writing null.
             'skill_status' => $request->has('skill_status')
                 ? $request->skill_status
                 : $skill->skill_status,

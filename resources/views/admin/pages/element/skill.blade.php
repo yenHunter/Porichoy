@@ -5,7 +5,7 @@
 @endsection
 
 @section('content')
-    @include('admin.layouts.partials.page-title', ['subtitle' => 'Module', 'title' => 'Skill'])
+    @include('admin.layouts.partials.page-title', ['subtitle' => 'Element', 'title' => 'Skill'])
 
     <div class="row">
         <div class="col-12">
@@ -67,7 +67,7 @@
                             @foreach ($skill_list as $item)
                                 <tr data-id="{{ $item->id }}">
                                     <td>
-                                        <i class="ti ti-arrows-move fs-42"></i>
+                                        <i class="ti ti-arrows-move fs-lg"></i>
                                     </td>
                                     <td>
                                         <img class="img-thumbnail rounded" width="50px" src="{{ $item->skill_logo_url }}"
@@ -111,7 +111,7 @@
             <div class="modal-dialog modal-dialog-scrollable modal-fullscreen" role="document">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title" id="create_update_modal_title">Create skill information</h5>
+                        <h5 class="modal-title" id="create_update_modal_title">Create skill info</h5>
                         <button aria-label="Close" class="btn-close" data-bs-dismiss="modal" type="button"></button>
                     </div>
                     <div class="modal-body">
@@ -132,8 +132,29 @@
                             <div class="col-lg-12">
                                 <label class="form-label" for="skill_logo">Skill Logo</label>
                                 <div class="filepond-uploader">
-                                    <input class="filepond @error('skill_logo') is-invalid @enderror" name="skill_logo" type="file" />
+                                    <input accept="image/jpeg,image/png,image/gif,image/webp"
+                                        class="filepond @error('skill_logo') is-invalid @enderror" name="skill_logo"
+                                        type="file" />
                                 </div>
+                                <div class="d-flex align-items-center gap-2 mt-2 d-none" id="current_skill_logo">
+                                    <img alt="Current skill logo" class="img-thumbnail rounded" height="48"
+                                        id="current_skill_logo_image" src="" width="48">
+                                    <div class="small text-muted">
+                                        <span class="d-block fw-semibold text-body">Current logo</span>
+                                        Choose a new image to replace it, or remove it.
+                                    </div>
+                                    <button class="btn btn-sm btn-soft-danger ms-auto" id="current_skill_logo_remove"
+                                        type="button">
+                                        <i class="ti ti-trash fs-lg"></i> Remove
+                                    </button>
+                                </div>
+                                <div class="small text-danger mt-2 d-none" id="current_skill_logo_removed">
+                                    The logo will be removed when you save.
+                                    <button class="btn btn-link btn-sm p-0 align-baseline" id="current_skill_logo_undo"
+                                        type="button">Undo</button>
+                                </div>
+                                <input id="remove_skill_logo" name="remove_skill_logo" type="hidden" value="0">
+                                <div class="form-text">JPEG, PNG, GIF or WebP — up to 10 MB.</div>
                             </div>
                             <div class="col-lg-12">
                                 <label class="form-label pb-3" for="skill_score">Skill Score (Proficiency Level)</label>
@@ -141,7 +162,7 @@
                                 <input type="hidden" id="skill_score" name="skill_score">
                             </div>
                             <div class="col-lg-12">
-                                <label class="form-label" for="skill_details">Details & Description</label>
+                                <label class="form-label" for="skill-details-editor">Details & Description</label>
                                 <div id="skill-details-editor" style="height: 300px;"></div>
                                 <input type="hidden" name="skill_details" id="skill_details_hidden">
                             </div>
@@ -149,9 +170,8 @@
                                 <label class="form-label" for="skill_status">Status</label>
                                 <select aria-label="Select Status"
                                     class="form-select @error('skill_status') is-invalid @enderror"
-                                    name="skill_status" id="skill_status" required>
-                                    <option selected disabled>Choose a status</option>
-                                    <option value="1">Active</option>
+                                    name="skill_status" id="skill_status">
+                                    <option selected value="1">Active</option>
                                     <option value="0">Inactive</option>
                                 </select>
                                 <div class="invalid-feedback">
