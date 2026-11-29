@@ -27,6 +27,9 @@ class StoreServiceRequest extends FormRequest
             'service_icon' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:10240'],
             'profile_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:10240'],
             'cover_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:10240'],
+            'remove_service_icon' => ['nullable', 'boolean'],
+            'remove_profile_image' => ['nullable', 'boolean'],
+            'remove_cover_image' => ['nullable', 'boolean'],
             'service_details' => ['nullable', 'string'],
             'service_skills' => ['nullable', 'array'],
             'service_status' => ['nullable', 'boolean'],
@@ -52,6 +55,7 @@ class StoreServiceRequest extends FormRequest
     {
         return [
             'service_icon' => 'service icon',
+            'profile_image' => 'profile image',
             'cover_image' => 'cover image',
         ];
     }

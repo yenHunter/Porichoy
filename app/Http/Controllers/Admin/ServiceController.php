@@ -30,9 +30,17 @@ class ServiceController extends Controller
      *
      * @param  StoreServiceRequest  $request  Validated payload
      */
-    public function store(StoreServiceRequest $request): RedirectResponse
+    public function store(StoreServiceRequest $request): JsonResponse|RedirectResponse
     {
         $this->service_service->store($request);
+
+        if ($request->expectsJson()) {
+            // The form is saved over JS and reloads the listing, so the message
+            // rides along as a flash instead of a redirect.
+            session()->flash('success', 'Service added successfully.');
+
+            return response()->json(['message' => 'Service added successfully.']);
+        }
 
         return back()->with('success', 'Service added successfully.');
     }
@@ -42,7 +50,9 @@ class ServiceController extends Controller
      */
     public function edit(string $service_id): JsonResponse
     {
-        return response()->json($this->service_service->find($service_id));
+        return response()->json(
+            $this->service_service->findForEdit($service_id)
+        );
     }
 
     /**
@@ -50,9 +60,15 @@ class ServiceController extends Controller
      *
      * @param  UpdateServiceRequest  $request  Validated payload
      */
-    public function update(UpdateServiceRequest $request): RedirectResponse
+    public function update(UpdateServiceRequest $request): JsonResponse|RedirectResponse
     {
         $this->service_service->update($request);
+
+        if ($request->expectsJson()) {
+            session()->flash('success', 'Service info updated');
+
+            return response()->json(['message' => 'Service info updated']);
+        }
 
         return back()->with('success', 'Service info updated');
     }
