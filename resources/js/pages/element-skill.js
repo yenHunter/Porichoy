@@ -8,9 +8,10 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import { route } from 'ziggy-js';
 
-import { registerPlugin, create } from 'filepond';
+import { registerPlugin, create, FileStatus } from 'filepond';
 import FilePondPluginImagePreview from 'filepond-plugin-image-preview';
 import FilePondPluginFileValidateType from 'filepond-plugin-file-validate-type';
+import FilePondPluginFileValidateSize from 'filepond-plugin-file-validate-size';
 
 import 'filepond/dist/filepond.min.css';
 import 'filepond-plugin-image-preview/dist/filepond-plugin-image-preview.css';
@@ -22,6 +23,14 @@ import noUiSlider from 'nouislider'
 
 let myQuill;
 
+// The score a new skill starts at (the slider below starts here too).
+const DEFAULT_SCORE = 40;
+
+// The same limits the server enforces, applied to the picked file so a wrong
+// type or an oversized image is refused before anything is sent.
+const LOGO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const LOGO_MAX_BYTES = 10 * 1024 * 1024;
+
 function createSlider(el, options, height) {
     if (el && typeof noUiSlider !== 'undefined') {
         if (height) el.style.height = height;
@@ -31,8 +40,8 @@ function createSlider(el, options, height) {
     return null;
 }
 
-const mySlider =createSlider(document.getElementById('slider-vertical-tooltip'), {
-    start: 40,
+const mySlider = createSlider(document.getElementById('slider-vertical-tooltip'), {
+    start: DEFAULT_SCORE,
     step: 0.5,
     behaviour: 'drag',
     tooltips: true,
@@ -117,21 +126,210 @@ new DataTable('[data-tables="basic"]', {
 // Register plugin
 registerPlugin(
     FilePondPluginImagePreview,
-    FilePondPluginFileValidateType
+    FilePondPluginFileValidateType,
+    FilePondPluginFileValidateSize
 );
 
-// Initialize
-const inputElement = document.querySelectorAll('.filepond');
+const form = document.getElementById('create_update_form');
+const submitButton = form.querySelector('button[type="submit"]');
+const statusInput = document.getElementById('skill_status');
+const scoreInput = document.getElementById('skill_score');
+const currentLogoCard = document.getElementById('current_skill_logo');
+const currentLogoImage = document.getElementById('current_skill_logo_image');
+const removeLogoInput = document.getElementById('remove_skill_logo');
+const removeLogoButton = document.getElementById('current_skill_logo_remove');
+const logoRemovedNotice = document.getElementById('current_skill_logo_removed');
+const undoRemoveButton = document.getElementById('current_skill_logo_undo');
 
-inputElement.forEach(input => {
-    create(input, {
+let currentLogoUrl = '';
+let skillPond = null;
+
+const logoInput = form.querySelector('input[name="skill_logo"]');
+
+if (logoInput) {
+    skillPond = create(logoInput, {
         allowImagePreview: true,
         imagePreviewHeight: 150,
         allowMultiple: false,
-        acceptedFileTypes: ['image/*'],
+        acceptedFileTypes: LOGO_MIME_TYPES,
+        maxFileSize: LOGO_MAX_BYTES,
+        // Report the limit in the same units the help text uses.
+        fileSizeBase: 1024,
         instantUpload: false,
         storeAsFile: true,
+        labelIdle: 'Drag & drop a logo or <span class="filepond--label-action">Browse</span>',
+        labelFileTypeNotAllowed: 'The skill logo must be a JPEG, PNG, GIF or WebP image.',
+        labelMaxFileSizeExceeded: 'This logo is too large.',
+        labelMaxFileSize: 'The maximum size is {filesize}.',
+        // A rejected file stays in the list on its own, so an accepted pick
+        // would sit next to it and the field would look like it holds two.
+        onaddfile: (error) => {
+            if (!error) {
+                dropRejectedFiles(skillPond);
+                // The new pick replaces the stored logo, so the card and any
+                // queued removal are no longer relevant.
+                resetLogoRemoval();
+                currentLogoCard.classList.add('d-none');
+            }
+        },
+        onremovefile: () => {
+            if (currentLogoUrl && removeLogoInput.value !== '1') {
+                currentLogoCard.classList.remove('d-none');
+            }
+        },
     });
+}
+
+/**
+ * Remove files FilePond rejected (wrong type, too large) from the list.
+ */
+function dropRejectedFiles(pond) {
+    pond.getFiles()
+        .filter(file => file.status === FileStatus.LOAD_ERROR)
+        .forEach(file => pond.removeFile(file));
+}
+
+/**
+ * Show the logo already saved for the record being edited (or hide the card
+ * when creating, or when the record has no logo yet).
+ */
+function setCurrentLogo(url) {
+    currentLogoUrl = url || '';
+
+    if (currentLogoUrl) {
+        currentLogoImage.src = currentLogoUrl;
+        currentLogoCard.classList.remove('d-none');
+
+        return;
+    }
+
+    currentLogoImage.removeAttribute('src');
+    currentLogoCard.classList.add('d-none');
+}
+
+/** Clear a queued logo removal (a new pick or a reset supersedes it). */
+function resetLogoRemoval() {
+    removeLogoInput.value = '0';
+    logoRemovedNotice.classList.add('d-none');
+}
+
+removeLogoButton.addEventListener('click', () => {
+    removeLogoInput.value = '1';
+    currentLogoCard.classList.add('d-none');
+    logoRemovedNotice.classList.remove('d-none');
+});
+
+undoRemoveButton.addEventListener('click', () => {
+    resetLogoRemoval();
+
+    if (currentLogoUrl) {
+        currentLogoCard.classList.remove('d-none');
+    }
+});
+
+/**
+ * Move the slider (and the hidden field it mirrors) to a score. The slider
+ * only accepts values inside its own 0–100 range.
+ */
+function setScore(value) {
+    const score = Number(value ?? DEFAULT_SCORE);
+    const safe = Math.min(100, Math.max(0, Number.isFinite(score) ? score : DEFAULT_SCORE));
+
+    if (mySlider) {
+        mySlider.set(safe);
+    }
+
+    if (scoreInput) {
+        scoreInput.value = safe;
+    }
+}
+
+/**
+ * Show one validation message under the field it belongs to.
+ */
+function setFieldError(input, message) {
+    clearFieldError(input);
+
+    if (!message) {
+        return;
+    }
+
+    input.classList.add('is-invalid');
+
+    const holder = input.closest('.col-lg-12') || input.closest('.col-lg-6')
+        || input.closest('.col-lg-4') || input.parentElement;
+    const feedback = document.createElement('div');
+    feedback.className = 'invalid-feedback d-block';
+    feedback.dataset.fieldError = 'true';
+    feedback.textContent = message;
+    holder.appendChild(feedback);
+}
+
+function clearFieldError(input) {
+    input.classList.remove('is-invalid');
+
+    const holder = input.closest('.col-lg-12') || input.closest('.col-lg-6')
+        || input.closest('.col-lg-4') || input.parentElement;
+    holder?.querySelectorAll('[data-field-error]').forEach(node => node.remove());
+}
+
+function clearFormErrors() {
+    form.querySelectorAll('.is-invalid').forEach(input => input.classList.remove('is-invalid'));
+    form.querySelectorAll('[data-field-error]').forEach(node => node.remove());
+}
+
+/** Paint a 422 payload under its fields, then jump to the first one. */
+function showFormErrors(errors) {
+    Object.entries(errors).forEach(([field, messages]) => {
+        const input = form.elements[field];
+
+        if (!input || messages.length === 0) {
+            return;
+        }
+
+        setFieldError(input, messages[0]);
+    });
+
+    const first = form.querySelector('.is-invalid');
+
+    if (first) {
+        first.scrollIntoView({ block: 'center' });
+        first.focus({ preventScroll: true });
+    }
+}
+
+function closeFormModal() {
+    window.bootstrap.Modal.getInstance(document.getElementById('create_update_modal'))?.hide();
+}
+
+// Saved over JS so a rejected field keeps the modal (and what was typed in it)
+// open, instead of reloading the page and losing both.
+form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearFormErrors();
+
+    submitButton.disabled = true;
+    const submitLabel = submitButton.innerHTML;
+    submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+    try {
+        await axios.post(form.action, new FormData(form), {
+            headers: { Accept: 'application/json' },
+        });
+
+        closeFormModal();
+        window.location.reload();
+    } catch (error) {
+        if (error.response?.status === 422) {
+            showFormErrors(error.response.data.errors ?? {});
+        } else {
+            console.error('Skill save failed:', error);
+            Swal.fire('Error!', 'The skill info could not be saved.', 'error');
+        }
+    } finally {
+        submitButton.disabled = false;
+        submitButton.innerHTML = submitLabel;
+    }
 });
 
 $(function () {
@@ -179,18 +377,22 @@ $(document).on('click', '.btn-edit', function () {
             // Fill form fields
             $('#skill_id').val(data.id);
             $('#skill_title').val(data.skill_title);
-            $('#skill_logo').val(data.skill_logo);
-            $('#skill_details_hidden').val(data.skill_details);
             $('#skill_status').val(data.skill_status == 1 ? 1 : 0);
+            setScore(data.skill_score);
 
-            // Update the Slider position
-            if (mySlider && data.skill_score !== undefined) {
-                mySlider.set(data.skill_score); 
-            }
-            $('#skill_score').val(data.skill_score);
+            clearFormErrors();
+            resetLogoRemoval();
 
+            // A picked file from an earlier open must not ride along; the stored
+            // logo is shown separately and is only replaced by a new pick.
+            skillPond?.removeFiles();
+            setCurrentLogo(data.skill_logo ? data.skill_logo_url : '');
+
+            // Set Quill editor content
             const htmlContent = data.skill_details || '';
-            myQuill.root.innerHTML = htmlContent;
+            if (myQuill) {
+                myQuill.root.innerHTML = htmlContent;
+            }
             $('#skill_details_hidden').val(htmlContent);
 
             // Update form
@@ -215,8 +417,18 @@ $('#create_update_modal').on('hidden.bs.modal', function () {
     $('#create_update_form').attr('action', route('element.skill.store'));
     $('#create_update_form_method').val('POST');
     $('#skill_id').val('');
-    myQuill.root.innerHTML = '';
+    if (myQuill) {
+        myQuill.root.innerHTML = '';
+    }
     $('#skill_details_hidden').val('');
+    // FilePond keeps files in sync with the input, so a closed modal must drop
+    // them or the next create would resubmit the previous pick.
+    skillPond?.removeFiles();
+    setCurrentLogo('');
+    resetLogoRemoval();
+    clearFormErrors();
+    setScore(DEFAULT_SCORE);
+    statusInput.value = '1';
     document.getElementById('create_update_modal_title').innerHTML = 'Create skill info';
 });
 

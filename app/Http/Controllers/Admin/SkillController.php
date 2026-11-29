@@ -30,19 +30,29 @@ class SkillController extends Controller
      *
      * @param  StoreSkillRequest  $request  Validated payload
      */
-    public function store(StoreSkillRequest $request): RedirectResponse
+    public function store(StoreSkillRequest $request): JsonResponse|RedirectResponse
     {
         $this->skill_service->store($request);
+
+        if ($request->expectsJson()) {
+            // The form is saved over JS and reloads the listing, so the message
+            // rides along as a flash instead of a redirect.
+            session()->flash('success', 'Skill added successfully.');
+
+            return response()->json(['message' => 'Skill added successfully.']);
+        }
 
         return back()->with('success', 'Skill added successfully.');
     }
 
     /**
-     * Get a skill info by id.
+     * Get a skill info by id, with what the edit form reads back.
      */
     public function edit(string $skill_id): JsonResponse
     {
-        return response()->json($this->skill_service->find($skill_id));
+        return response()->json(
+            $this->skill_service->findForEdit($skill_id)
+        );
     }
 
     /**
@@ -50,9 +60,15 @@ class SkillController extends Controller
      *
      * @param  UpdateSkillRequest  $request  Validated payload
      */
-    public function update(UpdateSkillRequest $request): RedirectResponse
+    public function update(UpdateSkillRequest $request): JsonResponse|RedirectResponse
     {
         $this->skill_service->update($request);
+
+        if ($request->expectsJson()) {
+            session()->flash('success', 'Skill info updated');
+
+            return response()->json(['message' => 'Skill info updated']);
+        }
 
         return back()->with('success', 'Skill info updated');
     }

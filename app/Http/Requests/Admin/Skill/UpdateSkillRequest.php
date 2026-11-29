@@ -28,4 +28,14 @@ class UpdateSkillRequest extends FormRequest
         ]
             + StoreSkillRequest::sharedRules();
     }
+
+    /**
+     * Field names for validation error display.
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return StoreSkillRequest::sharedAttributes();
+    }
 }
