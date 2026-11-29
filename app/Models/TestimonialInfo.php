@@ -108,7 +108,7 @@ class TestimonialInfo extends Model
     protected function reviewPercentage(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->review * 20
+            get: fn () => $this->testimonial_review * 20
         );
     }
 
@@ -118,7 +118,7 @@ class TestimonialInfo extends Model
     protected function starRating(): Attribute
     {
         return Attribute::make(
-            get: fn () => max(1, min(5, $this->review ?? 5))
+            get: fn () => max(1, min(5, $this->testimonial_review ?? 5))
         );
     }
 

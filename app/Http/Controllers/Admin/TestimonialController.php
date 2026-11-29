@@ -30,9 +30,17 @@ class TestimonialController extends Controller
      *
      * @param  StoreTestimonialRequest  $request  Validated payload
      */
-    public function store(StoreTestimonialRequest $request): RedirectResponse
+    public function store(StoreTestimonialRequest $request): JsonResponse|RedirectResponse
     {
         $this->testimonial_service->store($request);
+
+        if ($request->expectsJson()) {
+            // The form is saved over JS and reloads the listing, so the message
+            // rides along as a flash instead of a redirect.
+            session()->flash('success', 'Testimonial added successfully.');
+
+            return response()->json(['message' => 'Testimonial added successfully.']);
+        }
 
         return back()->with('success', 'Testimonial added successfully.');
     }
@@ -42,7 +50,9 @@ class TestimonialController extends Controller
      */
     public function edit(string $testimonial_id): JsonResponse
     {
-        return response()->json($this->testimonial_service->find($testimonial_id));
+        return response()->json(
+            $this->testimonial_service->findForEdit($testimonial_id)
+        );
     }
 
     /**
@@ -50,9 +60,15 @@ class TestimonialController extends Controller
      *
      * @param  UpdateTestimonialRequest  $request  Validated payload
      */
-    public function update(UpdateTestimonialRequest $request): RedirectResponse
+    public function update(UpdateTestimonialRequest $request): JsonResponse|RedirectResponse
     {
         $this->testimonial_service->update($request);
+
+        if ($request->expectsJson()) {
+            session()->flash('success', 'Testimonial updated');
+
+            return response()->json(['message' => 'Testimonial updated']);
+        }
 
         return back()->with('success', 'Testimonial updated');
     }
