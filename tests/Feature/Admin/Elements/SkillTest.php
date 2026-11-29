@@ -84,7 +84,8 @@ class SkillTest extends TestCase
 
     /**
      * A payload without a score must not write null into a NOT NULL column; it
-     * starts at the slider's own start value instead.
+     * takes the column default instead, so a blank form and a blank insert
+     * agree.
      */
     public function test_a_record_without_a_score_keeps_the_default(): void
     {
@@ -98,7 +99,11 @@ class SkillTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertRedirect();
 
-        $this->assertSame(40.0, (float) SkillInfo::query()->firstOrFail()->skill_score);
+        $score = (float) SkillInfo::query()->firstOrFail()->skill_score;
+
+        // 100 is the `skill_score` column default in the migration.
+        $this->assertSame(100.0, $score);
+        $this->assertSame(SkillInfo::DEFAULT_SCORE, (int) $score);
     }
 
     public function test_the_skill_logo_is_stored_as_webp(): void

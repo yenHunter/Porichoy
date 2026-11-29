@@ -211,7 +211,7 @@ test.describe('skill element', () => {
         await expect(page.locator('#create_update_modal_title')).toHaveText('Create skill info');
         await expect(page.locator('#skill_title')).toHaveValue('');
         await expect(page.locator('#skill_status')).toHaveValue('1');
-        await expect(page.locator('#skill_score')).toHaveValue('40');
+        await expect(page.locator('#skill_score')).toHaveValue('100');
         await expect(page.locator('#create_update_modal .ql-editor')).toHaveText('');
         await expect(page.locator('.filepond--item')).toHaveCount(0);
         await expect(page.locator('#current_skill_logo')).toBeHidden();

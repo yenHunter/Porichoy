@@ -23,8 +23,10 @@ import noUiSlider from 'nouislider'
 
 let myQuill;
 
-// The score a new skill starts at (the slider below starts here too).
-const DEFAULT_SCORE = 40;
+// The score a new skill starts at: the same value as the `skill_score` column
+// default and SkillInfo::DEFAULT_SCORE, so a blank form saves what a blank
+// insert would.
+const DEFAULT_SCORE = 100;
 
 // The same limits the server enforces, applied to the picked file so a wrong
 // type or an oversized image is refused before anything is sent.

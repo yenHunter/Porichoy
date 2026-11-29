@@ -25,12 +25,6 @@ class SkillService
     private const LOGO_WIDTH = 300;
 
     /**
-     * Score used when the form submits none (the slider's own start value).
-     * The column default (100) stays for records created elsewhere.
-     */
-    private const DEFAULT_SCORE = 40;
-
-    /**
      * Data for the skill element admin view.
      *
      * @return array<string, Collection>
@@ -55,7 +49,7 @@ class SkillService
         $skill->skill_logo = $this->storeLogo($request);
         $skill->skill_score = $request->filled('skill_score')
             ? $request->skill_score
-            : self::DEFAULT_SCORE;
+            : SkillInfo::DEFAULT_SCORE;
         $skill->skill_details = $request->skill_details;
         $skill->skill_status = $request->skill_status;
         $skill->save();
