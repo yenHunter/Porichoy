@@ -8,9 +8,10 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import { route } from 'ziggy-js';
 
-import { registerPlugin, create } from 'filepond';
+import { registerPlugin, create, FileStatus } from 'filepond';
 import FilePondPluginImagePreview from 'filepond-plugin-image-preview';
 import FilePondPluginFileValidateType from 'filepond-plugin-file-validate-type';
+import FilePondPluginFileValidateSize from 'filepond-plugin-file-validate-size';
 
 import 'filepond/dist/filepond.min.css';
 import 'filepond-plugin-image-preview/dist/filepond-plugin-image-preview.css';
@@ -21,6 +22,10 @@ import 'quill/dist/quill.snow.css';
 let myQuill;
 
 $(document).ready(function () {
+    if (!document.getElementById('blog-content-editor')) {
+        return;
+    }
+
     try {
         const icons = Quill.import('ui/icons');
         icons['bold'] = '<i class="ti ti-bold fs-lg"></i>';
@@ -53,29 +58,27 @@ $(document).ready(function () {
         console.warn('Quill Icon customization failed:', e);
     }
 
-    if (document.getElementById('blog-content-editor')) {
-        myQuill = new Quill('#blog-content-editor', {
-            theme: 'snow',
-            modules: {
-                toolbar: [
-                    [{ 'font': [] }],
-                    ['bold', 'italic', 'underline', 'strike'],
-                    [{ 'color': [] }, { 'background': [] }],
-                    [{ 'script': 'super' }, { 'script': 'sub' }],
-                    [{ 'header': [false, 1, 2, 3, 4, 5, 6] }],
-                    ['blockquote', 'code-block'],
-                    [{ 'list': 'ordered' }, { 'list': 'bullet' }, { 'indent': '-1' }, { 'indent': '+1' }],
-                    [{ 'align': [] }],
-                    ['link', 'image', 'video'],
-                    ['clean']
-                ]
-            }
-        });
+    myQuill = new Quill('#blog-content-editor', {
+        theme: 'snow',
+        modules: {
+            toolbar: [
+                [{ 'font': [] }],
+                ['bold', 'italic', 'underline', 'strike'],
+                [{ 'color': [] }, { 'background': [] }],
+                [{ 'script': 'super' }, { 'script': 'sub' }],
+                [{ 'header': [false, 1, 2, 3, 4, 5, 6] }],
+                ['blockquote', 'code-block'],
+                [{ 'list': 'ordered' }, { 'list': 'bullet' }, { 'indent': '-1' }, { 'indent': '+1' }],
+                [{ 'align': [] }],
+                ['link', 'image', 'video'],
+                ['clean']
+            ]
+        }
+    });
 
-        myQuill.on('text-change', function () {
-            document.getElementById('blog_content_hidden').value = myQuill.root.innerHTML;
-        });
-    }
+    myQuill.on('text-change', function () {
+        document.getElementById('blog_content_hidden').value = myQuill.root.innerHTML;
+    });
 });
 
 new DataTable('[data-tables="basic"]', {
@@ -89,25 +92,257 @@ new DataTable('[data-tables="basic"]', {
     },
 });
 
-// Register plugin
+// The same limits the server enforces, applied to the picked file so a wrong
+// type or an oversized image is refused before anything is sent.
+const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const TYPE_ERROR = 'must be a JPEG, PNG, GIF or WebP image';
+
 registerPlugin(
     FilePondPluginImagePreview,
-    FilePondPluginFileValidateType
+    FilePondPluginFileValidateType,
+    FilePondPluginFileValidateSize
 );
 
-// Initialize
-const inputElement = document.querySelectorAll('.filepond');
-const ponds = [];
+/** The two images the module manages, with the copy each card shows. */
+const IMAGE_GROUPS = [
+    {
+        field: 'blog_image',
+        label: 'Blog image',
+        idle: 'Drag & drop the blog image or <span class="filepond--label-action">Browse</span>',
+        current: 'Current image',
+        removed: 'The image will be removed when you save.',
+    },
+    {
+        field: 'blog_featured_image',
+        label: 'Featured image',
+        idle: 'Drag & drop the featured image or <span class="filepond--label-action">Browse</span>',
+        current: 'Current image',
+        removed: 'The image will be removed when you save.',
+    },
+];
 
-inputElement.forEach(input => {
-    ponds.push(create(input, {
+const form = document.getElementById('create_update_form');
+const submitButton = form.querySelector('button[type="submit"]');
+const statusInput = document.getElementById('blog_status');
+const publishedInput = document.getElementById('blog_published');
+
+const groups = IMAGE_GROUPS.map(config => ({
+    ...config,
+    pond: null,
+    url: '',
+    card: document.getElementById(`current_${config.field}`),
+    image: document.getElementById(`current_${config.field}_image`),
+    removeInput: document.getElementById(`remove_${config.field}`),
+    removeButton: document.getElementById(`current_${config.field}_remove`),
+    removedNotice: document.getElementById(`current_${config.field}_removed`),
+    undoButton: document.getElementById(`current_${config.field}_undo`),
+}));
+
+groups.forEach(group => {
+    const input = form.querySelector(`input[name="${group.field}"]`);
+
+    if (!input) {
+        return;
+    }
+
+    group.pond = create(input, {
         allowImagePreview: true,
         imagePreviewHeight: 150,
         allowMultiple: false,
-        acceptedFileTypes: ['image/*'],
+        acceptedFileTypes: IMAGE_MIME_TYPES,
+        maxFileSize: IMAGE_MAX_BYTES,
+        // Report the limit in the same units the help text uses.
+        fileSizeBase: 1024,
         instantUpload: false,
         storeAsFile: true,
-    }));
+        labelIdle: group.idle,
+        labelFileTypeNotAllowed: `The ${group.label.toLowerCase()} ${TYPE_ERROR}.`,
+        labelMaxFileSizeExceeded: `This ${group.label.toLowerCase()} is too large.`,
+        labelMaxFileSize: 'The maximum size is {filesize}.',
+        // A rejected file stays in the list on its own, so an accepted pick
+        // would sit next to it and the field would look like it holds two.
+        onaddfile: (error) => {
+            if (!error) {
+                dropRejectedFiles(group.pond);
+                // The new pick replaces the stored image, so the card and any
+                // queued removal are no longer relevant.
+                resetRemoval(group);
+                group.card.classList.add('d-none');
+            }
+        },
+        onremovefile: () => {
+            if (group.url && group.removeInput.value !== '1') {
+                group.card.classList.remove('d-none');
+            }
+        },
+    });
+});
+
+/**
+ * Remove files FilePond rejected (wrong type, too large) from the list.
+ */
+function dropRejectedFiles(pond) {
+    pond.getFiles()
+        .filter(file => file.status === FileStatus.LOAD_ERROR)
+        .forEach(file => pond.removeFile(file));
+}
+
+/**
+ * Show the image already saved for the record being edited (or hide the card
+ * when creating, or when the record has no image yet).
+ */
+function setCurrentImage(group, url) {
+    group.url = url || '';
+
+    if (group.url) {
+        group.image.src = group.url;
+        group.card.classList.remove('d-none');
+
+        return;
+    }
+
+    group.image.removeAttribute('src');
+    group.card.classList.add('d-none');
+}
+
+/** Clear a queued removal (a new pick or a reset supersedes it). */
+function resetRemoval(group) {
+    group.removeInput.value = '0';
+    group.removedNotice.classList.add('d-none');
+}
+
+groups.forEach(group => {
+    group.removeButton?.addEventListener('click', () => {
+        group.removeInput.value = '1';
+        group.card.classList.add('d-none');
+        group.removedNotice.classList.remove('d-none');
+    });
+
+    group.undoButton?.addEventListener('click', () => {
+        resetRemoval(group);
+
+        if (group.url) {
+            group.card.classList.remove('d-none');
+        }
+    });
+});
+
+/**
+ * Show one validation message under the field it belongs to.
+ */
+function setFieldError(input, message) {
+    clearFieldError(input);
+
+    if (!message) {
+        return;
+    }
+
+    input.classList.add('is-invalid');
+
+    const holder = input.closest('.col-lg-12') || input.closest('.col-lg-6') || input.parentElement;
+    const feedback = document.createElement('div');
+    feedback.className = 'invalid-feedback d-block';
+    feedback.dataset.fieldError = 'true';
+    feedback.textContent = message;
+    holder.appendChild(feedback);
+}
+
+function clearFieldError(input) {
+    input.classList.remove('is-invalid');
+
+    const holder = input.closest('.col-lg-12') || input.closest('.col-lg-6') || input.parentElement;
+    holder?.querySelectorAll('[data-field-error]').forEach(node => node.remove());
+}
+
+function clearFormErrors() {
+    form.querySelectorAll('.is-invalid').forEach(input => input.classList.remove('is-invalid'));
+    form.querySelectorAll('[data-field-error]').forEach(node => node.remove());
+}
+
+/** Paint a 422 payload under its fields, then jump to the first one. */
+function showFormErrors(errors) {
+    Object.entries(errors).forEach(([field, messages]) => {
+        const input = form.elements[field];
+
+        if (!input || messages.length === 0) {
+            return;
+        }
+
+        setFieldError(input, messages[0]);
+    });
+
+    const first = form.querySelector('.is-invalid');
+
+    if (first) {
+        first.scrollIntoView({ block: 'center' });
+        first.focus({ preventScroll: true });
+    }
+}
+
+/**
+ * Load the stored HTML into Quill's own document and mirror it into the field
+ * the form posts. Assigning `root.innerHTML` only paints the DOM: Quill's
+ * model stays empty, so the next keystroke re-renders from the model and drops
+ * the loaded post.
+ */
+function setEditorContent(html) {
+    const content = html || '';
+
+    if (myQuill) {
+        myQuill.setContents(myQuill.clipboard.convert({ html: content }), 'silent');
+    }
+
+    document.getElementById('blog_content_hidden').value = content;
+}
+
+/** Clear both Quill's document and the field the form submits. */
+function clearEditor() {
+    if (myQuill) {
+        myQuill.setText('', 'silent');
+    }
+
+    document.getElementById('blog_content_hidden').value = '';
+}
+
+function closeFormModal() {
+    window.bootstrap.Modal.getInstance(document.getElementById('create_update_modal'))?.hide();
+}
+
+// Saved over JS so a rejected field keeps the modal (and what was typed in it)
+// open, instead of reloading the page and losing both.
+form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearFormErrors();
+
+    // Quill keeps its own state; make sure the field the form posts matches it
+    // even when the last edit did not fire a text-change event.
+    if (myQuill) {
+        document.getElementById('blog_content_hidden').value = myQuill.root.innerHTML;
+    }
+
+    submitButton.disabled = true;
+    const submitLabel = submitButton.innerHTML;
+    submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+    try {
+        await axios.post(form.action, new FormData(form), {
+            headers: { Accept: 'application/json' },
+        });
+
+        closeFormModal();
+        window.location.reload();
+    } catch (error) {
+        if (error.response?.status === 422) {
+            showFormErrors(error.response.data.errors ?? {});
+        } else {
+            console.error('Blog save failed:', error);
+            Swal.fire('Error!', 'The blog post could not be saved.', 'error');
+        }
+    } finally {
+        submitButton.disabled = false;
+        submitButton.innerHTML = submitLabel;
+    }
 });
 
 $(function () {
@@ -159,14 +394,24 @@ $(document).on('click', '.btn-edit', function () {
             $('#keywords').val(data.keywords);
             $('#category_id').val(data.category_id ?? '');
             $('#blog_status').val(data.blog_status == 1 ? 1 : 0);
+            // Pre-formatted in the application timezone: the raw attribute
+            // serialises in UTC and would show the previous day on a
+            // datetime-local input west of midnight.
             $('#blog_published').val(data.blog_published_input ?? '');
 
-            const htmlContent = data.blog_content || '';
-            myQuill.root.innerHTML = htmlContent;
-            $('#blog_content_hidden').val(htmlContent);
+            clearFormErrors();
+
+            // A picked file from an earlier open must not ride along; the stored
+            // images are shown separately and are only replaced by a new pick.
+            groups.forEach(group => {
+                group.pond?.removeFiles();
+                resetRemoval(group);
+                setCurrentImage(group, data[`${group.field}_url`] ?? '');
+            });
+
+            setEditorContent(data.blog_content);
 
             // Update form
-            const form = document.getElementById('create_update_form');
             form.action = route('module.blog.update');
             document.getElementById('create_update_form_method').value = 'PUT';
             document.getElementById('create_update_modal_title').innerHTML = 'Update blog post';
@@ -183,7 +428,7 @@ $(document).on('click', '.btn-edit', function () {
 });
 
 $('#create_update_modal').on('hidden.bs.modal', function () {
-    $('#create_update_form')[0].reset();
+    form.reset();
     $('#create_update_form').attr('action', route('module.blog.store'));
     $('#create_update_form_method').val('POST');
     $('#blog_id').val('');
@@ -192,9 +437,14 @@ $('#create_update_modal').on('hidden.bs.modal', function () {
     $('#blog_published').val('');
     // FilePond keeps the previously picked file in sync with the input, so a
     // closed modal must drop it or the next create would resubmit it.
-    ponds.forEach(pond => pond.removeFiles());
-    myQuill.root.innerHTML = '';
-    $('#blog_content_hidden').val('');
+    groups.forEach(group => {
+        group.pond?.removeFiles();
+        setCurrentImage(group, '');
+        resetRemoval(group);
+    });
+
+    clearEditor();
+    clearFormErrors();
     document.getElementById('create_update_modal_title').innerHTML = 'Create blog post';
 });
 

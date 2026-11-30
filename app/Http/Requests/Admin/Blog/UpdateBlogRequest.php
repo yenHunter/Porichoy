@@ -25,6 +25,10 @@ class UpdateBlogRequest extends FormRequest
     {
         return [
             'blog_id' => ['required', Rule::exists('blog_infos', 'id')],
+            // The edit modal queues a removal with a hidden input; the service
+            // still lets a picked file win over the flag.
+            'remove_blog_image' => ['nullable', 'boolean'],
+            'remove_blog_featured_image' => ['nullable', 'boolean'],
         ] + StoreBlogRequest::sharedRules();
     }
 

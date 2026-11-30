@@ -321,6 +321,184 @@ class BlogTest extends TestCase
         Storage::disk('public')->assertMissing($featured);
     }
 
+    /**
+     * The placeholders the accessors fall back to have to be real files; both
+     * used to point at static/icons/, which does not exist.
+     */
+    public function test_both_image_placeholders_exist(): void
+    {
+        $this->assertFileExists(public_path('static/module/blog.png'));
+        $this->assertFileExists(public_path('static/module/blog-featured.png'));
+
+        $blog = new BlogInfo(['blog_title' => 'No images']);
+        $blog->save();
+
+        $this->assertStringEndsWith('static/module/blog.png', $blog->blog_image_url);
+        $this->assertStringEndsWith('static/module/blog-featured.png', $blog->blog_featured_image_url);
+    }
+
+    /**
+     * Either stored image can be removed without a replacement: the column is
+     * nulled and the file is deleted.
+     */
+    public function test_either_stored_image_can_be_removed_without_a_replacement(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->adminUser());
+
+        $this->post(route('module.blog.store'), [
+            'blog_title' => 'Removable images',
+            'blog_image' => UploadedFile::fake()->image('cover.jpg', 900, 900),
+            'blog_featured_image' => UploadedFile::fake()->image('featured.jpg', 1600, 800),
+        ])->assertSessionHasNoErrors();
+
+        $blog = BlogInfo::query()->firstOrFail();
+        $image = (string) $blog->blog_image;
+        $featured = (string) $blog->blog_featured_image;
+
+        $this->put(route('module.blog.update'), [
+            'blog_id' => $blog->getKey(),
+            'blog_title' => 'Removable images',
+            'remove_blog_image' => '1',
+            'remove_blog_featured_image' => '1',
+        ])->assertSessionHasNoErrors();
+
+        $blog->refresh();
+
+        $this->assertNull($blog->blog_image);
+        $this->assertNull($blog->blog_featured_image);
+        Storage::disk('public')->assertMissing($image);
+        Storage::disk('public')->assertMissing($featured);
+    }
+
+    /**
+     * A picked file wins over a removal request in the same payload.
+     */
+    public function test_a_picked_image_wins_over_a_removal_request(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->adminUser());
+
+        $this->post(route('module.blog.store'), [
+            'blog_title' => 'Replaced image',
+            'blog_image' => UploadedFile::fake()->image('first.jpg', 800, 600),
+        ])->assertSessionHasNoErrors();
+
+        $blog = BlogInfo::query()->firstOrFail();
+        $old = (string) $blog->blog_image;
+
+        $this->put(route('module.blog.update'), [
+            'blog_id' => $blog->getKey(),
+            'blog_title' => 'Replaced image',
+            'remove_blog_image' => '1',
+            'blog_image' => UploadedFile::fake()->image('second.jpg', 800, 600),
+        ])->assertSessionHasNoErrors();
+
+        $blog->refresh();
+
+        $this->assertNotNull($blog->blog_image);
+        $this->assertNotSame($old, $blog->blog_image);
+        Storage::disk('public')->assertMissing($old);
+        Storage::disk('public')->assertExists($blog->blog_image);
+    }
+
+    /**
+     * The edit payload exposes the stored images as resolved URLs and the
+     * status as the 0/1 the select accepts.
+     */
+    public function test_the_edit_payload_exposes_the_stored_image_urls(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->adminUser());
+
+        $this->post(route('module.blog.store'), [
+            'blog_title' => 'With urls',
+            'blog_image' => UploadedFile::fake()->image('cover.jpg', 900, 900),
+            'blog_featured_image' => UploadedFile::fake()->image('featured.jpg', 1600, 800),
+            'blog_status' => 0,
+        ])->assertSessionHasNoErrors();
+
+        $blog = BlogInfo::query()->firstOrFail();
+
+        $this->getJson(route('module.blog.edit', $blog->getKey()))
+            ->assertOk()
+            ->assertJsonPath('blog_status', 0)
+            ->assertJsonPath('blog_image_url', fn ($url) => str_contains((string) $url, (string) $blog->blog_image))
+            ->assertJsonPath('blog_featured_image_url', fn ($url) => str_contains((string) $url, (string) $blog->blog_featured_image));
+    }
+
+    /**
+     * A post without images reports no URL, so the modal shows no stale card.
+     */
+    public function test_the_edit_payload_has_no_image_urls_without_images(): void
+    {
+        $record = $this->createModuleRecord();
+
+        $this->getJson(route('module.blog.edit', $record->getKey()))
+            ->assertOk()
+            ->assertJsonPath('blog_image_url', null)
+            ->assertJsonPath('blog_featured_image_url', null);
+    }
+
+    /**
+     * The publish time is pre-formatted in the application timezone: a local
+     * 01:30 is 19:30 the previous day in UTC, which is exactly the shift the
+     * datetime-local input must not inherit.
+     */
+    public function test_the_edit_payload_keeps_the_local_publish_time_across_utc_midnight(): void
+    {
+        $this->actingAs($this->adminUser());
+
+        $this->post(route('module.blog.store'), [
+            'blog_title' => 'Early post',
+            'blog_published' => '2026-04-08 01:30:00',
+        ])->assertSessionHasNoErrors();
+
+        $blog = BlogInfo::query()->firstOrFail();
+
+        $this->getJson(route('module.blog.edit', $blog->getKey()))
+            ->assertOk()
+            ->assertJsonPath('blog_published_input', '2026-04-08T01:30')
+            ->assertJsonPath('blog_published', fn ($value) => str_starts_with((string) $value, '2026-04-07T19:30'));
+    }
+
+    public function test_the_store_endpoint_answers_json_and_flashes_the_message(): void
+    {
+        $this->actingAs($this->adminUser());
+
+        $this->postJson(route('module.blog.store'), $this->modulePayload())
+            ->assertOk()
+            ->assertJson(['message' => 'Blog post created'])
+            ->assertSessionHas('success', 'Blog post created');
+    }
+
+    public function test_the_update_endpoint_answers_json_and_flashes_the_message(): void
+    {
+        $record = $this->createModuleRecord();
+
+        $this->putJson(route('module.blog.update'), array_merge($this->modulePayload(), [
+            'blog_id' => $record->getKey(),
+            'blog_title' => 'Updated over JS',
+        ]))
+            ->assertOk()
+            ->assertJson(['message' => 'Blog post updated'])
+            ->assertSessionHas('success', 'Blog post updated');
+
+        $this->assertSame('Updated over JS', $record->refresh()->blog_title);
+    }
+
+    public function test_json_validation_failures_return_422_with_the_field_keys(): void
+    {
+        $this->actingAs($this->adminUser());
+
+        $this->postJson(route('module.blog.store'), array_merge($this->modulePayload(), [
+            'blog_title' => str_repeat('X', 260),
+            'category_id' => (string) Str::uuid(),
+        ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['blog_title', 'category_id']);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Helpers

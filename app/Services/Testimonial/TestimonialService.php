@@ -50,11 +50,30 @@ class TestimonialService
     }
 
     /**
-     * Find a single testimonial by id.
+     * Find one record plus the values the edit form reads back.
+     *
+     * The status is coerced to 0/1 and the review to an integer, so the form's
+     * select and number input receive the values they accept rather than a
+     * boolean the select would silently ignore.
+     *
+     * @return array<string, mixed>|null
      */
-    public function find(string $testimonial_id): ?TestimonialInfo
+    public function findForEdit(string $testimonial_id): ?array
     {
-        return TestimonialInfo::where('id', $testimonial_id)->first();
+        $testimonial = TestimonialInfo::where('id', $testimonial_id)->first();
+
+        if ($testimonial === null) {
+            return null;
+        }
+
+        return [
+            'id' => $testimonial->getKey(),
+            'client_id' => $testimonial->client_id,
+            'testimonial_title' => $testimonial->testimonial_title,
+            'testimonial_details' => $testimonial->testimonial_details,
+            'testimonial_review' => (int) $testimonial->testimonial_review,
+            'testimonial_status' => $testimonial->testimonial_status ? 1 : 0,
+        ];
     }
 
     /**

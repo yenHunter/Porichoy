@@ -129,7 +129,7 @@ class BlogInfo extends Model
         return Attribute::make(
             get: fn () => $this->blog_image
                 ? asset('storage/'.$this->blog_image)
-                : asset('static/icons/blog.png')
+                : asset('static/module/blog.png')
         );
     }
 
@@ -138,7 +138,7 @@ class BlogInfo extends Model
         return Attribute::make(
             get: fn () => $this->blog_featured_image
                 ? asset('storage/'.$this->blog_featured_image)
-                : asset('static/icons/featured.png')
+                : asset('static/module/blog-featured.png')
         );
     }
 

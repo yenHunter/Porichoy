@@ -8,87 +8,14 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import { route } from 'ziggy-js';
 
-import Quill from 'quill';
+// The rating a new testimonial starts at. The blade renders the same value, so
+// a closed and reopened modal agrees with the one the user first sees.
+const DEFAULT_REVIEW = 5;
 
-let myQuill;
-
-function createSlider(el, options, height) {
-    if (el && typeof noUiSlider !== 'undefined') {
-        if (height) el.style.height = height;
-        return noUiSlider.create(el, options);
-    }
-    return null;
-}
-
-const mySlider = createSlider(document.getElementById('slider-review'), {
-    start: 5,
-    step: 1,
-    behaviour: 'tap',
-    tooltips: true,
-    range: { min: 1, max: 5 }
-});
-
-if (mySlider) {
-    mySlider.on('update', function (values, handle) {
-        const rating = parseInt(values[handle]);
-        document.getElementById('review').value = rating;
-        updateReviewDisplay(rating);
-    });
-}
-
-function updateReviewDisplay(rating) {
-    const stars = '★'.repeat(rating) + '☆'.repeat(5 - rating);
-    document.getElementById('review-display').textContent = stars;
-}
-
-$(document).ready(function () {
-    try {
-        const icons = Quill.import('ui/icons');
-        icons['bold'] = '<i class="ti ti-bold fs-lg"></i>';
-        icons['italic'] = '<i class="ti ti-italic fs-lg"></i>';
-        icons['underline'] = '<i class="ti ti-underline fs-lg"></i>';
-        icons['strike'] = '<i class="ti ti-strikethrough fs-lg"></i>';
-        icons['list'] = '<i class="ti ti-list fs-lg"></i>';
-        icons['bullet'] = '<i class="ti ti-list-ul fs-lg"></i>';
-        icons['indent'] = '<i class="ti ti-indent-increase fs-lg"></i>';
-        icons['outdent'] = '<i class="ti ti-indent-decrease fs-lg"></i>';
-        icons['link'] = '<i class="ti ti-link fs-lg"></i>';
-        icons['image'] = '<i class="ti ti-photo fs-lg"></i>';
-        icons['video'] = '<i class="ti ti-video fs-lg"></i>';
-        icons['code-block'] = '<i class="ti ti-code fs-lg"></i>';
-        icons['clean'] = '<i class="ti ti-trash fs-lg"></i>';
-        icons['color'] = '<i class="ti ti-paint fs-lg"></i>';
-        icons['background'] = '<i class="ti ti-background fs-lg"></i>';
-        icons['blockquote'] = '<i class="ti ti-blockquote fs-lg"></i>';
-        icons['align'][''] = '<i class="ti ti-align-left fs-lg"></i>';
-        icons['align']['center'] = '<i class="ti ti-align-center fs-lg"></i>';
-        icons['align']['right'] = '<i class="ti ti-align-right fs-lg"></i>';
-        icons['align']['justify'] = '<i class="ti ti-align-justified fs-lg"></i>';
-    } catch (e) {
-        console.warn('Quill Icon customization failed:', e);
-    }
-
-    if (document.getElementById('testimonial-details-editor')) {
-        myQuill = new Quill('#testimonial-details-editor', {
-            theme: 'snow',
-            modules: {
-                toolbar: [
-                    [{ 'font': [] }],
-                    ['bold', 'italic', 'underline', 'strike'],
-                    [{ 'color': [] }, { 'background': [] }],
-                    [{ 'list': 'ordered' }, { 'list': 'bullet' }, { 'indent': '-1' }, { 'indent': '+1' }],
-                    [{ 'align': [] }],
-                    ['link', 'image', 'video'],
-                    ['clean']
-                ]
-            }
-        });
-
-        myQuill.on('text-change', function () {
-            document.getElementById('details_hidden').value = myQuill.root.innerHTML;
-        });
-    }
-});
+const form = document.getElementById('create_update_form');
+const submitButton = form.querySelector('button[type="submit"]');
+const reviewInput = document.getElementById('testimonial_review');
+const statusInput = document.getElementById('testimonial_status');
 
 new DataTable('[data-tables="basic"]', {
     language: {
@@ -99,6 +26,92 @@ new DataTable('[data-tables="basic"]', {
             last: '<i class="ti ti-chevrons-right"></i>',
         },
     },
+});
+
+/**
+ * Show one validation message under the field it belongs to.
+ */
+function setFieldError(input, message) {
+    clearFieldError(input);
+
+    if (!message) {
+        return;
+    }
+
+    input.classList.add('is-invalid');
+
+    const holder = input.closest('.col-lg-12') || input.closest('.col-lg-6') || input.parentElement;
+    const feedback = document.createElement('div');
+    feedback.className = 'invalid-feedback d-block';
+    feedback.dataset.fieldError = 'true';
+    feedback.textContent = message;
+    holder.appendChild(feedback);
+}
+
+function clearFieldError(input) {
+    input.classList.remove('is-invalid');
+
+    const holder = input.closest('.col-lg-12') || input.closest('.col-lg-6') || input.parentElement;
+    holder?.querySelectorAll('[data-field-error]').forEach(node => node.remove());
+}
+
+function clearFormErrors() {
+    form.querySelectorAll('.is-invalid').forEach(input => input.classList.remove('is-invalid'));
+    form.querySelectorAll('[data-field-error]').forEach(node => node.remove());
+}
+
+/** Paint a 422 payload under its fields, then jump to the first one. */
+function showFormErrors(errors) {
+    Object.entries(errors).forEach(([field, messages]) => {
+        const input = form.elements[field];
+
+        if (!input || messages.length === 0) {
+            return;
+        }
+
+        setFieldError(input, messages[0]);
+    });
+
+    const first = form.querySelector('.is-invalid');
+
+    if (first) {
+        first.scrollIntoView({ block: 'center' });
+        first.focus({ preventScroll: true });
+    }
+}
+
+function closeFormModal() {
+    window.bootstrap.Modal.getInstance(document.getElementById('create_update_modal'))?.hide();
+}
+
+// Saved over JS so a rejected field keeps the modal (and what was typed in it)
+// open, instead of reloading the page and losing both.
+form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearFormErrors();
+
+    submitButton.disabled = true;
+    const submitLabel = submitButton.innerHTML;
+    submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+    try {
+        await axios.post(form.action, new FormData(form), {
+            headers: { Accept: 'application/json' },
+        });
+
+        closeFormModal();
+        window.location.reload();
+    } catch (error) {
+        if (error.response?.status === 422) {
+            showFormErrors(error.response.data.errors ?? {});
+        } else {
+            console.error('Testimonial save failed:', error);
+            Swal.fire('Error!', 'The testimonial could not be saved.', 'error');
+        }
+    } finally {
+        submitButton.disabled = false;
+        submitButton.innerHTML = submitLabel;
+    }
 });
 
 $(function () {
@@ -141,21 +154,22 @@ $(document).on('click', '.btn-edit', function () {
         .then(response => {
             const data = response.data;
 
-            // Fill form fields
+            // Fill form fields. The service sends the status as 0/1 and the
+            // review as an integer, so the control values need no guessing.
             $('#testimonial_id').val(data.id);
             $('#client_id').val(data.client_id);
             $('#testimonial_title').val(data.testimonial_title);
-            $('#testimonial_review').val(data.testimonial_review);
+            reviewInput.value = data.testimonial_review;
             $('#testimonial_details').val(data.testimonial_details);
-            $('#testimonial_status').val(data.testimonial_status == 1 ? 1 : 0);
+            statusInput.value = String(data.testimonial_status);
 
-            // Update form
-            const form = document.getElementById('create_update_form');
+            // A rejection from the previous save must not follow the new record.
+            clearFormErrors();
+
             form.action = route('element.testimonial.update');
             document.getElementById('create_update_form_method').value = 'PUT';
-            document.getElementById('create_update_modal_title').innerHTML = 'Update testimonial';
+            document.getElementById('create_update_modal_title').innerHTML = 'Update testimonial info';
 
-            // Show modal
             const modalElement = document.getElementById('create_update_modal');
             const modal = new window.bootstrap.Modal(modalElement);
             modal.show();
@@ -167,18 +181,16 @@ $(document).on('click', '.btn-edit', function () {
 });
 
 $('#create_update_modal').on('hidden.bs.modal', function () {
-    $('#create_update_form')[0].reset();
-    $('#create_update_form').attr('action', route('element.testimonial.store'));
+    form.reset();
+    $(form).attr('action', route('element.testimonial.store'));
     $('#create_update_form_method').val('POST');
     $('#testimonial_id').val('');
-    myQuill.root.innerHTML = '';
-    $('#details_hidden').val('');
-    $('#status').prop('checked', true);
-    if (mySlider) {
-        mySlider.set(5);
-        updateReviewDisplay(5);
-    }
-    document.getElementById('create_update_modal_title').innerHTML = 'Create testimonial';
+    // form.reset() restores the blade's defaults; set them explicitly as well
+    // so a value typed before the reset cannot survive it.
+    reviewInput.value = DEFAULT_REVIEW;
+    statusInput.value = '1';
+    clearFormErrors();
+    document.getElementById('create_update_modal_title').innerHTML = 'Create testimonial info';
 });
 
 document.addEventListener("DOMContentLoaded", function () {

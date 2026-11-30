@@ -45,8 +45,8 @@
                 <div class="card-header justify-content-between">
                     <div>
                         <h4 class="card-title mb-1">Testimonials Management</h4>
-                        <p class="small mb-0 text-info">Manage all your skills here. Create new skills, edit existing ones,
-                            or remove outdated entries.</p>
+                        <p class="small mb-0 text-info">Manage the testimonials shown on your site here. Create new ones,
+                            edit existing ones, or remove outdated entries.</p>
                     </div>
                     <a class="icon-link icon-link-hover link-primary fw-semibold" href="#"
                         data-bs-target="#create_update_modal" data-bs-toggle="modal">Create
@@ -69,7 +69,7 @@
                             @foreach ($testimonial_list as $item)
                                 <tr data-id="{{ $item->id }}">
                                     <td>
-                                        <i class="ti ti-arrows-move fs-42"></i>
+                                        <i class="ti ti-arrows-move fs-lg"></i>
                                     </td>
                                     <td>
                                         {{ $item->client?->client_name ?? 'N/A' }}
@@ -134,7 +134,7 @@
                                 </label>
                                 <select class="form-select @error('client_id') is-invalid @enderror" id="client_id"
                                     name="client_id" required>
-                                    <option selected disabled>Choose a client</option>
+                                    <option selected disabled value="">Choose a client</option>
                                     @foreach ($client_list as $client)
                                         <option value="{{ $client->id }}">
                                             {{ $client->client_name }}
@@ -166,10 +166,17 @@
                                 <div class="input-group" data-touchspin="">
                                     <button class="btn btn-light floating" data-minus="" type="button"><i
                                             class="ti ti-minus"></i></button>
-                                    <input class="form-control form-control-sm border-0" max="5" type="number"
-                                        value="0" required name="testimonial_review" id="testimonial_review" />
+                                    <input class="form-control form-control-sm border-0 @error('testimonial_review') is-invalid @enderror"
+                                        id="testimonial_review" max="5" min="1" name="testimonial_review" type="number"
+                                        value="{{ old('testimonial_review', 5) }}" required />
                                     <button class="btn btn-light floating" data-plus="" type="button"><i
                                             class="ti ti-plus"></i></button>
+                                </div>
+                                <div class="form-text">1 to 5 stars — each star is worth 20% of the rating.</div>
+                                <div class="invalid-feedback">
+                                    @error('testimonial_review')
+                                        {{ $message }}
+                                    @enderror
                                 </div>
                             </div>
                             <div class="col-lg-12">
@@ -187,9 +194,8 @@
                                 <label class="form-label" for="testimonial_status">Status</label>
                                 <select aria-label="Select Status"
                                     class="form-select @error('testimonial_status') is-invalid @enderror"
-                                    name="testimonial_status" id="testimonial_status" required>
-                                    <option selected disabled>Choose a status</option>
-                                    <option value="1">Active</option>
+                                    name="testimonial_status" id="testimonial_status">
+                                    <option selected value="1">Active</option>
                                     <option value="0">Inactive</option>
                                 </select>
                                 <div class="invalid-feedback">
