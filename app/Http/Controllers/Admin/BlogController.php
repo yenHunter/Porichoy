@@ -31,9 +31,17 @@ class BlogController extends Controller
      *
      * @param  StoreBlogRequest  $request  Validated payload
      */
-    public function store(StoreBlogRequest $request): RedirectResponse
+    public function store(StoreBlogRequest $request): JsonResponse|RedirectResponse
     {
         $this->blog_service->store($request);
+
+        if ($request->expectsJson()) {
+            // The form is saved over JS and reloads the listing, so the message
+            // rides along as a flash instead of a redirect.
+            session()->flash('success', 'Blog post created');
+
+            return response()->json(['message' => 'Blog post created']);
+        }
 
         return back()->with('success', 'Blog post created');
     }
@@ -53,9 +61,15 @@ class BlogController extends Controller
      *
      * @param  UpdateBlogRequest  $request  Validated payload
      */
-    public function update(UpdateBlogRequest $request): RedirectResponse
+    public function update(UpdateBlogRequest $request): JsonResponse|RedirectResponse
     {
         $this->blog_service->update($request);
+
+        if ($request->expectsJson()) {
+            session()->flash('success', 'Blog post updated');
+
+            return response()->json(['message' => 'Blog post updated']);
+        }
 
         return back()->with('success', 'Blog post updated');
     }

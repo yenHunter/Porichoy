@@ -66,7 +66,7 @@
                             @foreach ($blog_list as $item)
                                 <tr data-id="{{ $item->id }}">
                                     <td>
-                                        <i class="ti ti-arrows-move fs-42"></i>
+                                        <i class="ti ti-arrows-move fs-lg"></i>
                                     </td>
                                     <td>
                                         <img class="img-thumbnail rounded" width="50px" src="{{ $item->blog_image_url }}"
@@ -152,17 +152,60 @@
                                     </label>
                                 </div>
                             </div>
-                            <div class="col-lg-12">
-                                <div class="filepond-uploader form-floating">
-                                    <input class="filepond" name="blog_image" type="file" />
-                                    <label for="blog_image">Blog Image</label>
+                            <div class="col-lg-6">
+                                <label class="form-label" for="blog_image">Blog Image</label>
+                                <div class="filepond-uploader">
+                                    <input accept="image/jpeg,image/png,image/gif,image/webp" class="filepond"
+                                        name="blog_image" type="file" />
                                 </div>
+                                <div class="d-flex align-items-center gap-2 mt-2 d-none" id="current_blog_image">
+                                    <img alt="Current blog image" class="img-thumbnail rounded" height="48"
+                                        id="current_blog_image_image" src="" width="48">
+                                    <div class="small text-muted">
+                                        <span class="d-block fw-semibold text-body">Current image</span>
+                                        Choose a new image to replace it, or remove it.
+                                    </div>
+                                    <button class="btn btn-sm btn-soft-danger ms-auto" id="current_blog_image_remove"
+                                        type="button">
+                                        <i class="ti ti-trash fs-lg"></i> Remove
+                                    </button>
+                                </div>
+                                <div class="small text-danger mt-2 d-none" id="current_blog_image_removed">
+                                    The image will be removed when you save.
+                                    <button class="btn btn-link btn-sm p-0 align-baseline" id="current_blog_image_undo"
+                                        type="button">Undo</button>
+                                </div>
+                                <input id="remove_blog_image" name="remove_blog_image" type="hidden" value="0">
+                                <div class="form-text">JPEG, PNG, GIF or WebP — up to 10 MB. Shown on the listing
+                                    page; without one the placeholder is used.</div>
                             </div>
-                            <div class="col-lg-12">
-                                <div class="filepond-uploader form-floating">
-                                    <input class="filepond" name="blog_featured_image" type="file" />
-                                    <label for="blog_featured_image">Featured Image</label>
+                            <div class="col-lg-6">
+                                <label class="form-label" for="blog_featured_image">Featured Image</label>
+                                <div class="filepond-uploader">
+                                    <input accept="image/jpeg,image/png,image/gif,image/webp" class="filepond"
+                                        name="blog_featured_image" type="file" />
                                 </div>
+                                <div class="d-flex align-items-center gap-2 mt-2 d-none" id="current_blog_featured_image">
+                                    <img alt="Current featured image" class="img-thumbnail rounded" height="48"
+                                        id="current_blog_featured_image_image" src="" width="48">
+                                    <div class="small text-muted">
+                                        <span class="d-block fw-semibold text-body">Current image</span>
+                                        Choose a new image to replace it, or remove it.
+                                    </div>
+                                    <button class="btn btn-sm btn-soft-danger ms-auto"
+                                        id="current_blog_featured_image_remove" type="button">
+                                        <i class="ti ti-trash fs-lg"></i> Remove
+                                    </button>
+                                </div>
+                                <div class="small text-danger mt-2 d-none" id="current_blog_featured_image_removed">
+                                    The image will be removed when you save.
+                                    <button class="btn btn-link btn-sm p-0 align-baseline"
+                                        id="current_blog_featured_image_undo" type="button">Undo</button>
+                                </div>
+                                <input id="remove_blog_featured_image" name="remove_blog_featured_image" type="hidden"
+                                    value="0">
+                                <div class="form-text">JPEG, PNG, GIF or WebP — up to 10 MB. Cropped to a 1200 × 600
+                                    cover for the post page.</div>
                             </div>
                             <div class="col-lg-12">
                                 <div class="form-floating">
@@ -185,6 +228,8 @@
                                         name="blog_published" id="blog_published" type="datetime-local" />
                                     <label for="blog_published">Publish Date</label>
                                 </div>
+                                <div class="form-text">Leave it empty to keep the post unpublished. The stored time is
+                                    shown here in the application timezone.</div>
                             </div>
                             <div class="col-lg-12">
                                 <div class="form-floating">

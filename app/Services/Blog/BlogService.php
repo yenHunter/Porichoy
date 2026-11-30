@@ -101,7 +101,9 @@ class BlogService
      *
      * `blog_published_input` is formatted in the application timezone so a
      * `datetime-local` input shows (and submits) the same wall-clock time
-     * instead of the UTC representation of the stored value.
+     * instead of the UTC representation of the stored value. The two `*_url`
+     * keys are resolved only for a stored file, so the form shows a "current
+     * image" card just for a record that actually has one.
      *
      * @return array<string, mixed>|null
      */
@@ -113,8 +115,22 @@ class BlogService
             return null;
         }
 
-        return $blog->toArray() + [
+        return [
+            'id' => $blog->getKey(),
+            'blog_title' => $blog->blog_title,
+            'blog_excerpt' => $blog->blog_excerpt,
+            'blog_content' => $blog->blog_content,
+            'keywords' => $blog->keywords,
+            'category_id' => $blog->category_id,
+            'blog_status' => $blog->blog_status ? 1 : 0,
+            // The stored instant serialises in UTC (as it always did); the
+            // input value is the wall-clock time the field has to show.
+            'blog_published' => $blog->blog_published?->copy()->utc()->toIso8601String(),
             'blog_published_input' => $blog->blog_published?->format('Y-m-d\TH:i'),
+            'blog_image_url' => $blog->blog_image ? $blog->blog_image_url : null,
+            'blog_featured_image_url' => $blog->blog_featured_image
+                ? $blog->blog_featured_image_url
+                : null,
         ];
     }
 
@@ -129,18 +145,6 @@ class BlogService
     public function update(UpdateBlogRequest $request): BlogInfo
     {
         $blog = BlogInfo::findOrFail($request->blog_id);
-
-        if ($request->hasFile('blog_image')) {
-            $this->deleteImage($blog->blog_image);
-
-            $blog->blog_image = $this->storeImage($request, 'blog_image');
-        }
-
-        if ($request->hasFile('blog_featured_image')) {
-            $this->deleteImage($blog->blog_featured_image);
-
-            $blog->blog_featured_image = $this->storeFeaturedImage($request);
-        }
 
         $blog->fill([
             'blog_title' => $request->blog_title,
@@ -157,6 +161,10 @@ class BlogService
                 ? $request->blog_status
                 : $blog->blog_status,
         ]);
+
+        $this->replaceImage($request, $blog, 'blog_image', fn () => $this->storeImage($request, 'blog_image'));
+        $this->replaceImage($request, $blog, 'blog_featured_image', fn () => $this->storeFeaturedImage($request));
+
         $blog->save();
 
         $this->logUserActivity('Blog', 'Updated blog post');
@@ -212,6 +220,34 @@ class BlogService
     | Internals
     |--------------------------------------------------------------------------
     */
+
+    /**
+     * Apply a picked replacement, a queued removal, or neither to one image.
+     *
+     * A picked file wins over a removal request in the same payload. The new
+     * file is stored before the old one is deleted, so a failed conversion
+     * cannot leave the record without an image.
+     */
+    private function replaceImage(
+        StoreBlogRequest|UpdateBlogRequest $request,
+        BlogInfo $blog,
+        string $field,
+        callable $store
+    ): void {
+        $old = $blog->{$field};
+
+        if ($request->hasFile($field)) {
+            $blog->{$field} = $store();
+            $this->deleteImage($old);
+
+            return;
+        }
+
+        if ($request->boolean('remove_'.$field) && $old) {
+            $this->deleteImage($old);
+            $blog->{$field} = null;
+        }
+    }
 
     /**
      * Persist an uploaded listing image, rescaled and re-encoded as WebP.
