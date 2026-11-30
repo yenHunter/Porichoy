@@ -267,16 +267,16 @@
                     <!-- Single item -->
                     <div class="funfact-style-two-item wow fadeInUp" data-wow-delay="{{ $loop->index * 100 }}ms">
                         <div class="icon">
-                            <img src="{{ asset('storage/' . $item->logo) }}" alt="Image Not Found">
+                            <img src="{{ $item->skill_logo_url }}" alt="{{ $item->skill_title }}">
                         </div>
                         <div class="fun-fact">
                             <div class="counter">
-                                <div class="timer" data-to="{{ $item->score }}" data-speed="2000">
-                                    {{ $item->score }}
+                                <div class="timer" data-to="{{ $item->skill_score }}" data-speed="2000">
+                                    {{ $item->skill_score }}
                                 </div>
                                 <div class="operator">%</div>
                             </div>
-                            <span class="medium">{{ $item->title }}</span>
+                            <span class="medium">{{ $item->skill_title }}</span>
                         </div>
                     </div>
                     <!-- End Single item -->
